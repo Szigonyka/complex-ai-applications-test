@@ -4,3 +4,6 @@ devcontainer-lock.json
 *_pycache_*
 settings.json
 chroma_db/*
+# PokéGraphRAG
+data/pokeapi/
+eval_results/
