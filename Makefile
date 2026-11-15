@@ -1,4 +1,4 @@
-.PHONY: install clean api client
+.PHONY: install clean api client pokedata test eval
 
 install:
 	pip install -r requirements.txt
@@ -11,3 +11,12 @@ clean:
 
 run-app:
 	streamlit run src/client/app.py
+
+pokedata:
+	python scripts/download_pokedata.py
+
+test:
+	python -m pytest -q
+
+eval:
+	python -m src.backend.pokegraph.evaluate --per-category 6 --store memory --sleep 4

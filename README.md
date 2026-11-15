@@ -141,3 +141,89 @@ graph LR
 Mivel az alkalmazás élő felhőszolgáltatásokra (Google Gemini API) támaszkodik, előfordulhatnak terhelési tüskék a szervereiken. 
 * Ha a felületen `503 UNAVAILABLE` (Leterheltség) hibát kapsz: a Google szerverei ideiglenesen túlterheltek. Várj pár másodpercet és próbáld újra elküldeni az üzenetet.
 * Ha a feltöltött képnél a Streamlit figyelmeztetést dob, ellenőrizd, hogy a kiterjesztés szabványos `jpg`, `jpeg` vagy `png` formátumú-e, és mérete nem haladja meg a 20MB-ot.
+
+---
+
+## 7. PokéGraphRAG – hibrid (vektor + gráf) RAG Pokédex-adatokon
+
+Egyetlen, fókuszált alrendszer a 02-es (vektoros RAG) és az 05-ös (Neo4j gráf) ág összekötésére.
+Az alap kódban a gráf csak feltöltődik, a válaszadás során soha nem kérdezi le senki; itt a gráf
+valódi retrieval-forrás lesz, és mérhető, hogy mikor segít a sima vektoros kereséshez képest.
+
+```mermaid
+flowchart LR
+    Q[Kérdés] --> V[Vektoros keresés<br/>ChromaDB, top-k chunk]
+    Q --> E[Entitás-összekötés<br/>Pokémon / típus / mozgás / képesség]
+    E --> G[Gráfbejárás Neo4j<br/>1-3 ugrás + metszet]
+    V --> F[RRF-fúzió]
+    G --> F
+    G --> T[Gráf-tények]
+    F --> P[Prompt: számozott források]
+    T --> P
+    P --> A[Gemini: hivatkozásos válasz<br/>vagy 'nincs elég információ']
+```
+
+**Négy mód ugyanazon az adaton (ablációhoz):** `naive` (az alap RAG: top-2), `vector`
+(chunkolt, top-k), `graph` (csak gráf), `hybrid` (vektor + gráf, RRF).
+
+**Adat:** [PokéAPI](https://pokeapi.co/docs/v2) CSV-k, 1-3. generáció (386 Pokémon). A letöltő
+szkript a PokéAPI GitHub-repójából szedi a statikus fájlokat (nem az élő API-t terheli), egyszer.
+
+### Futtatás
+
+```bash
+pip install -r requirements.txt            # a meglévő csomagok elegendők
+make pokedata                              # PokéAPI CSV-k letöltése ( -> data/pokeapi, ~20 MB )
+make run-api                               # 1. terminál
+make run-app                               # 2. terminál
+```
+
+A UI **🔴 PokéGraphRAG** tabján: *Adatok betöltése* (gráf a Neo4j-be, chunkok a ChromaDB-be;
+idempotens, újrafuttatáskor csak a hiányzó chunkokat embedeli), majd kérdezz, vagy az
+*Összehasonlítás mind a 4 módban* gombbal nézd meg ugyanazt a kérdést négy módban. Példák:
+
+- Milyen típusú az a Pokémon, amiből Charmeleon fejlődik ki? *(2 ugrás)*
+- Mi Charmander végső fejlődési alakja, és milyen típusú az? *(3 ugrás)*
+- Mely Fire típusú Pokémonok tanulják meg a(z) Ember mozgást szintlépéssel? *(metszet)*
+
+### Kiértékelés
+
+```bash
+make test        # 26 offline teszt (nem kell hozzá API-kulcs, Neo4j vagy hálózat)
+make eval        # kérdéskészlet x 4 mód, eredmény: eval_results/*.json|md|csv
+python -m src.backend.pokegraph.evaluate --per-category 10 --store neo4j --sleep 4
+```
+
+A gold válaszok közvetlenül a forrás-CSV-ből számolódnak (nem a gráfból), kézi címkézés nélkül.
+Kategóriák: `type1` (1 ugrás), `pre_type`, `weak_to` (2 ugrás), `final_form` (3 ugrás),
+`intersect_move`, `intersect_ability` (két feltétel metszete). Mérőszámok módonként és
+kategóriánként: válasz-precision/recall/F1, *evidence recall* (a gold nevek benne vannak-e a
+lekért bizonyítékban, az LLM-től függetlenül), elutasítási arány, késleltetés.
+
+### Felépítés (`src/backend/pokegraph/`)
+
+| Fájl | Szerep |
+|---|---|
+| `data.py` | PokéAPI CSV -> strukturált Pokédex |
+| `chunking.py` | Pokédex-kártya, mozgáslista és lore chunkok (mondathatáron, átfedéssel) |
+| `store.py` | gráf-tároló: Neo4j (paraméterezett Cypher) és memóriabeli, azonos interfésszel |
+| `entities.py` | entitás-összekötés a kérdésben (EN + HU típusnevek) |
+| `retrieval.py` | vektoros keresés, gráfbejárás (ugrásonként korlátozva), RRF |
+| `pipeline.py` | bizonyíték -> hivatkozásos válasz, elutasítás, retry, Prometheus-metrika |
+| `evalset.py`, `evaluate.py` | gold kérdéskészlet, pontozás, CLI |
+| `router.py` | `/pokegraph/{ingest,stats,ask,compare}` végpontok |
+
+Az eredeti fájlokban csak minimális a változás: 2 sor az `api.py`-ban (router), 1 tab az `app.py`-ban.
+A Pokémon-csomópontok külön címkéket kapnak (`Pokemon`, `PokeType`, `PokeMove`, `PokeAbility`),
+így nem keverednek a kurzus általános gráfjával.
+
+### Ismert korlátok
+
+- A kérdéskészlet sablonos és angol entitásneveket használ, ezért a gráf-retrieval itt kedvezőbben
+  szerepel, mint szabad szöveges kérdéseknél. Érdemes kézzel írt, természetes kérdésekkel
+  kiegészíteni.
+- Az entitás-összekötés szabályalapú: a magyar ragozott típusneveket csak részben ismeri
+  (pl. *tűz-típusú*, *vízzel* igen; *tűzben* nem). Mozgásnak/képességnek csak a szintlépéssel
+  tanultak vannak a gráfban (a TM/HM mozgások, pl. Surf, nem).
+- A tesztek a memóriabeli tárolót és hash-embeddert használják; a Neo4j-s ág és a Gemini-hívások
+  a saját környezetedben futtatandók (lásd fent).
