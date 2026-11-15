@@ -2,6 +2,7 @@ import uuid
 import streamlit as st
 import requests
 from streamlit_agraph import agraph, Node, Edge, Config
+import pokegraph_ui
 
 
 API_BASE_URL = "http://127.0.0.1:8000"
@@ -11,12 +12,13 @@ st.set_page_config(page_title="MI RAG Rendszer",
 
 st.title("Chat memory RAG rendszer MongoDB-vel")
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "📚 Dokumentum Feltöltés",
     "💬 Chat Memóriával",
     "🗂️ Adatbázis",
     "👁️ Gépi Látás",
-    "🕸️ Tudásgráf"
+    "🕸️ Tudásgráf",
+    "🔴 PokéGraphRAG"
 ])
 
 with tab1:
@@ -266,3 +268,6 @@ with tab5:
                         st.error(f"Hiba a szerver oldalon: {response.text}")
                 except Exception as e:
                     st.error(f"❌ Kapcsolódási hiba: {e}")
+
+with tab6:
+    pokegraph_ui.render(API_BASE_URL)

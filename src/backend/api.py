@@ -17,6 +17,7 @@ from PIL import Image
 import json
 from neo4j import GraphDatabase, AsyncGraphDatabase
 from prometheus_fastapi_instrumentator import Instrumentator
+from src.backend.pokegraph.router import router as pokegraph_router
 
 load_dotenv()
 
@@ -48,6 +49,7 @@ class ChatInput(BaseModel):
 app = FastAPI(lifespan=lifespan, title="RAG, FastAPI és ChromaDB példa", version="1.0.0",
               description="Ez egy egyszerű példa a Retrieval-Augmented Generation (RAG) megvalósítására FastAPI és ChromaDB segítségével.")
 Instrumentator().instrument(app).expose(app)
+app.include_router(pokegraph_router)
 chroma_client = chromadb.PersistentClient(path="./chroma_db")
 collection = chroma_client.get_or_create_collection(name="kurzus_tudasbazis")
 
