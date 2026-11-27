@@ -1,3 +1,4 @@
+from .chunking import slugify
 from .models import (
     CAN_LEARN,
     EVOLVES_FROM,
@@ -5,6 +6,7 @@ from .models import (
     HAS_TYPE,
     NO_EFFECT,
     NOT_VERY_EFFECTIVE,
+    POKEMON,
     SUPER_EFFECTIVE,
 )
 
@@ -88,7 +90,28 @@ def graph_search(question, index, store, limit=20):
 
     return found[:limit]
 
+
 def vector_search(question, embedder, collection, k=8):
     vector = embedder.embed_query(question)
     result = collection.query(query_embeddings=[vector], n_results=k)
     return result["ids"][0]
+
+
+def graph_chunk_ids(facts):
+    ids = []
+    for fact in facts:
+        kind = "moves" if fact.rel == CAN_LEARN else "card"
+        for entity in (fact.subject, fact.object):
+            if entity.kind == POKEMON:
+                chunk_id = f"{kind}::{slugify(entity.name)}"
+                if chunk_id not in ids:
+                    ids.append(chunk_id)
+    return ids
+
+
+def fetch_chunks(collection, ids):
+    if not ids:
+        return []
+    result = collection.get(ids=ids)
+    texts = dict(zip(result["ids"], result["documents"]))
+    return [(chunk_id, texts[chunk_id]) for chunk_id in ids if chunk_id in texts]
