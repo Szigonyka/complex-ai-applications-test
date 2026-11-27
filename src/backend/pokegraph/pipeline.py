@@ -1,4 +1,34 @@
+from dataclasses import dataclass
+
+from .chunking import chunk_pokedex
+from .data import load_pokemon, load_type_chart
+from .entities import EntityIndex
+from .retrieval import (
+    fetch_chunks,
+    graph_chunk_ids,
+    graph_search,
+    rrf,
+    vector_search,
+)
+from .store import InMemoryStore, dex_facts
+
 BATCH_SIZE = 100
+
+REFUSAL = "Nincs elég információ a forrásokban a válaszhoz."
+
+
+@dataclass
+class Retrieved:
+    chunks: list
+    facts: list
+
+
+@dataclass
+class Answer:
+    text: str
+    mode: str
+    chunks: list
+    facts: list
 
 
 def get_collection(client, name="pokedex"):
@@ -19,3 +49,69 @@ def ingest_chunks(collection, embedder, chunks):
                 {"pokemon": chunk.pokemon, "kind": chunk.kind} for chunk in batch
             ],
         )
+
+
+def build_prompt(question, retrieved):
+    lines = [
+        "You are a Pokémon expert. Answer the question using ONLY the",
+        "numbered sources below. Cite the sources you use, like [C1] or [G2].",
+        "Answer in the language of the question.",
+        f'If the sources do not contain the answer, reply exactly: "{REFUSAL}"',
+        "",
+    ]
+    for number, (chunk_id, text) in enumerate(retrieved.chunks, start=1):
+        lines.append(f"[C{number}] {text}")
+    for number, fact in enumerate(retrieved.facts, start=1):
+        lines.append(f"[G{number}] {fact.text()}")
+    lines.append("")
+    lines.append(f"Question: {question}")
+    return "\n".join(lines)
+
+
+class PokeRAG:
+    def __init__(self, embedder, collection, store, index, llm=None):
+        self.embedder = embedder
+        self.collection = collection
+        self.store = store
+        self.index = index
+        self.llm = llm
+
+    def retrieve(self, question, mode="hybrid", k=5):
+        if mode == "naive":
+            return Retrieved([], [])
+
+        vector_ids = []
+        graph_ids = []
+        facts = []
+        if mode in ("vector", "hybrid"):
+            vector_ids = vector_search(
+                question, self.embedder, self.collection, k=k * 2
+            )
+        if mode in ("graph", "hybrid"):
+            facts = graph_search(question, self.index, self.store)
+            graph_ids = graph_chunk_ids(facts)
+
+        ids = rrf([vector_ids, graph_ids])[:k]
+        return Retrieved(fetch_chunks(self.collection, ids), facts)
+
+    def answer(self, question, mode="hybrid", k=5):
+        retrieved = self.retrieve(question, mode, k)
+        if mode == "naive":
+            prompt = f"Answer briefly: {question}"
+        elif not retrieved.chunks and not retrieved.facts:
+            return Answer(REFUSAL, mode, [], [])
+        else:
+            prompt = build_prompt(question, retrieved)
+        text = self.llm.generate(prompt)
+        return Answer(text, mode, retrieved.chunks, retrieved.facts)
+
+
+def build_rag(embedder, client, llm=None):
+    pokemon = load_pokemon()
+    facts = dex_facts(pokemon, load_type_chart())
+    store = InMemoryStore()
+    store.add_facts(facts)
+    index = EntityIndex({e for f in facts for e in (f.subject, f.object)})
+    collection = get_collection(client)
+    ingest_chunks(collection, embedder, chunk_pokedex(pokemon))
+    return PokeRAG(embedder, collection, store, index, llm)
