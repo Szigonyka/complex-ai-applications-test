@@ -13,6 +13,8 @@ services:
   mongo:
     image: mongo:latest
     restart: unless-stopped
+    ports:
+      - "27017:27017" # MongoDB kapcsolat
     volumes:
       - mongo-data:/data/db
 
