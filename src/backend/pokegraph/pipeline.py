@@ -106,10 +106,11 @@ class PokeRAG:
         return Answer(text, mode, retrieved.chunks, retrieved.facts)
 
 
-def build_rag(embedder, client, llm=None):
+def build_rag(embedder, client, llm=None, store=None):
     pokemon = load_pokemon()
     facts = dex_facts(pokemon, load_type_chart())
-    store = InMemoryStore()
+    if store is None:
+        store = InMemoryStore()
     store.add_facts(facts)
     index = EntityIndex({e for f in facts for e in (f.subject, f.object)})
     collection = get_collection(client)
