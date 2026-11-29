@@ -17,6 +17,8 @@ from PIL import Image
 import json
 from neo4j import GraphDatabase, AsyncGraphDatabase
 from prometheus_fastapi_instrumentator import Instrumentator
+from src.backend.pokegraph.factory import make_rag
+from src.backend.pokegraph.router import router as pokegraph_router
 
 load_dotenv()
 
@@ -33,6 +35,7 @@ async def lifespan(app: FastAPI):
     neo4j_driver = AsyncGraphDatabase.driver(
         "bolt://neo4j:7687", auth=("neo4j", "password123"))
     app.state.neo4j_driver = neo4j_driver
+    app.state.pokegraph = make_rag()
 
     yield
 
@@ -47,6 +50,7 @@ class ChatInput(BaseModel):
 
 app = FastAPI(lifespan=lifespan, title="RAG, FastAPI és ChromaDB példa", version="1.0.0",
               description="Ez egy egyszerű példa a Retrieval-Augmented Generation (RAG) megvalósítására FastAPI és ChromaDB segítségével.")
+app.include_router(pokegraph_router)
 Instrumentator().instrument(app).expose(app)
 chroma_client = chromadb.PersistentClient(path="./chroma_db")
 collection = chroma_client.get_or_create_collection(name="kurzus_tudasbazis")
