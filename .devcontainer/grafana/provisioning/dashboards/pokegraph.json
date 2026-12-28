@@ -1,0 +1,68 @@
+{
+  "uid": "pokegraph",
+  "title": "PokéGraphRAG",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Answered and refused questions",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 7},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (result) (pokegraph_answers_total)",
+          "legendFormat": "{{result}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Questions by mode",
+      "type": "bargauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"min": 0}, "overrides": []},
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 7},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (mode) (pokegraph_answers_total)",
+          "legendFormat": "{{mode}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Average time per stage",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "gridPos": {"x": 0, "y": 7, "w": 12, "h": 9},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (stage) (pokegraph_stage_seconds_sum) / sum by (stage) (pokegraph_stage_seconds_count)",
+          "legendFormat": "{{stage}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "HTTP requests",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 7, "w": 12, "h": 9},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (handler, status) (http_requests_total{handler=~\"/pokegraph.*\"})",
+          "legendFormat": "{{handler}} {{status}}"
+        }
+      ]
+    }
+  ]
+}

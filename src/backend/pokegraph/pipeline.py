@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from .chunking import chunk_pokedex
 from .data import load_pokemon, load_type_chart
 from .entities import EntityIndex
+from .metrics import ANSWERS, STAGE_SECONDS
 from .retrieval import (
     fetch_chunks,
     graph_chunk_ids,
@@ -123,14 +124,23 @@ class PokeRAG:
         return earlier[-1] + " " + question
 
     def answer(self, question, mode="hybrid", k=5, history=None):
-        retrieved = self.retrieve(self.search_text(question, history), mode, k)
+        with STAGE_SECONDS.labels(stage="retrieve", mode=mode).time():
+            text = self.search_text(question, history)
+            retrieved = self.retrieve(text, mode, k)
+
         if mode == "naive":
             prompt = f"Answer briefly: {question}"
         elif not retrieved.chunks and not retrieved.facts:
+            ANSWERS.labels(mode=mode, result="refused").inc()
             return Answer(REFUSAL, mode, [], [])
         else:
             prompt = build_prompt(question, retrieved, history)
-        text = self.llm.generate(prompt)
+
+        with STAGE_SECONDS.labels(stage="generate", mode=mode).time():
+            text = self.llm.generate(prompt)
+
+        result = "refused" if text.strip() == REFUSAL else "answered"
+        ANSWERS.labels(mode=mode, result=result).inc()
         return Answer(text, mode, retrieved.chunks, retrieved.facts)
 
 
