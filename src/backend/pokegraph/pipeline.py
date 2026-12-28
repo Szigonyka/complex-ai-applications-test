@@ -38,8 +38,10 @@ def get_collection(client, name="pokedex"):
 
 
 def ingest_chunks(collection, embedder, chunks):
-    for start in range(0, len(chunks), BATCH_SIZE):
-        batch = chunks[start : start + BATCH_SIZE]
+    stored = set(collection.get(include=[])["ids"])
+    missing = [chunk for chunk in chunks if chunk.id not in stored]
+    for start in range(0, len(missing), BATCH_SIZE):
+        batch = missing[start : start + BATCH_SIZE]
         texts = [chunk.text for chunk in batch]
         collection.upsert(
             ids=[chunk.id for chunk in batch],
@@ -49,6 +51,7 @@ def ingest_chunks(collection, embedder, chunks):
                 {"pokemon": chunk.pokemon, "kind": chunk.kind} for chunk in batch
             ],
         )
+        print(f"embedded {start + len(batch)}/{len(missing)} chunks")
 
 
 def build_prompt(question, retrieved, history=None):
@@ -56,7 +59,13 @@ def build_prompt(question, retrieved, history=None):
         "You are a Pokémon expert. Answer the question using ONLY the",
         "numbered sources below. Cite the sources you use, like [C1] or [G2].",
         "Answer in the language of the question.",
-        f'If the sources do not contain the answer, reply exactly: "{REFUSAL}"',
+        "The [G] sources are graph facts, read them in the direction of the",
+        "arrow. You may combine sources and reverse a relation: for example",
+        '"B -EVOLVES_FROM-> A" means that A evolves into B.',
+        "If only a part of the question can be answered, answer that part and",
+        "say what is missing.",
+        "If the sources contain nothing useful for the question, reply",
+        f'exactly: "{REFUSAL}"',
         "",
     ]
     for number, (chunk_id, text) in enumerate(retrieved.chunks, start=1):
@@ -125,13 +134,13 @@ class PokeRAG:
         return Answer(text, mode, retrieved.chunks, retrieved.facts)
 
 
-def build_rag(embedder, client, llm=None, store=None):
+def build_rag(embedder, client, llm=None, store=None, name="pokedex"):
     pokemon = load_pokemon()
     facts = dex_facts(pokemon, load_type_chart())
     if store is None:
         store = InMemoryStore()
     store.add_facts(facts)
     index = EntityIndex({e for f in facts for e in (f.subject, f.object)})
-    collection = get_collection(client)
+    collection = get_collection(client, name)
     ingest_chunks(collection, embedder, chunk_pokedex(pokemon))
     return PokeRAG(embedder, collection, store, index, llm)

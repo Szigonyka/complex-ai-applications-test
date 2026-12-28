@@ -2,12 +2,23 @@ import os
 
 import chromadb
 
-from .embed import HashEmbedder
-from .llm import EchoLLM
+from .embed import GeminiEmbedder
+from .llm import EchoLLM, GrokLLM
+from .memory import ChatMemory
 from .neo4j_store import Neo4jStore
 from .pipeline import build_rag
-from .memory import ChatMemory
+from .embed import GeminiEmbedder, LocalEmbedder
 
+
+def make_llm():
+    if os.getenv("XAI_API_KEY"):
+        return GrokLLM()
+    return EchoLLM()
+
+def make_embedder():
+    if os.getenv("EMBEDDER") == "gemini":
+        return GeminiEmbedder(), "pokedex_gemini"
+    return LocalEmbedder(), "pokedex_local"
 
 def make_rag():
     store = Neo4jStore(
@@ -16,7 +27,10 @@ def make_rag():
         os.getenv("NEO4J_PASSWORD", "password123"),
     )
     client = chromadb.PersistentClient(path="./chroma_db")
-    return build_rag(HashEmbedder(), client, EchoLLM(), store)
+    embedder, name = make_embedder()
+    return build_rag(embedder, client, make_llm(), store, name=name)
+    
+
 
 def make_memory():
     return ChatMemory(os.getenv("MONGO_URI", "mongodb://mongo:27017"))

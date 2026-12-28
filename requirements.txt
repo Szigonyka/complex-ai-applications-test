@@ -24,3 +24,10 @@ streamlit-agraph==0.0.45 # Streamlit komponens a gráfok vizualizációjához
 
 # === MLOPS & OBSERVABILITY ===
 prometheus-fastapi-instrumentator>=7.0.0
+
+# === POKEGRAPH RAG ===
+fastembed>=0.7.0
+httpx>=0.27.0
+pymongo>=4.8.0
+python-multipart>=0.0.9
+pytest>=8.0.0

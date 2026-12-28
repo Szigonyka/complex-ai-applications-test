@@ -68,3 +68,16 @@ class GeminiEmbedder:
             response.raise_for_status()
             return [item["values"] for item in response.json()["embeddings"]]
         response.raise_for_status()
+
+class LocalEmbedder:
+    def __init__(self, model="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"):
+        from fastembed import TextEmbedding
+
+        cache = os.path.expanduser("~/.cache/fastembed")
+        self.model = TextEmbedding(model, cache_dir=cache)
+
+    def embed_documents(self, texts):
+        return [vector.tolist() for vector in self.model.embed(texts)]
+
+    def embed_query(self, text):
+        return self.embed_documents([text])[0]
