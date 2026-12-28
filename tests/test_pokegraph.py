@@ -141,3 +141,9 @@ def test_answer_prompt_and_refusal(rag):
 def test_naive_answer(rag):
     answer = rag.answer("Hello", "naive")
     assert answer.text == "Answer briefly: Hello"
+
+def test_type_question_returns_type_chart(store, index):
+    facts = graph_search("Mi erős a víz típus ellen?", index, store)
+    texts = [fact.text() for fact in facts]
+    assert "Grass -SUPER_EFFECTIVE_AGAINST-> Water" in texts
+    assert "Electric -SUPER_EFFECTIVE_AGAINST-> Water" in texts

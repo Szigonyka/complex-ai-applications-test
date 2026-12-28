@@ -13,12 +13,12 @@ from .models import (
 RRF_K = 60
 
 REL_ORDER = [
-    HAS_TYPE,
-    HAS_ABILITY,
-    EVOLVES_FROM,
     SUPER_EFFECTIVE,
     NOT_VERY_EFFECTIVE,
     NO_EFFECT,
+    HAS_TYPE,
+    HAS_ABILITY,
+    EVOLVES_FROM,
     CAN_LEARN,
 ]
 
