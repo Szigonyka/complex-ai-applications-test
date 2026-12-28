@@ -51,7 +51,7 @@ def ingest_chunks(collection, embedder, chunks):
         )
 
 
-def build_prompt(question, retrieved):
+def build_prompt(question, retrieved, history=None):
     lines = [
         "You are a Pokémon expert. Answer the question using ONLY the",
         "numbered sources below. Cite the sources you use, like [C1] or [G2].",
@@ -63,6 +63,15 @@ def build_prompt(question, retrieved):
         lines.append(f"[C{number}] {text}")
     for number, fact in enumerate(retrieved.facts, start=1):
         lines.append(f"[G{number}] {fact.text()}")
+    if history:
+        lines.append("")
+        lines.append(
+            "Conversation so far (use it only to understand what the "
+            "question refers to, not as a source of facts):"
+        )
+        for message in history:
+            speaker = "User" if message["role"] == "user" else "Assistant"
+            lines.append(f"{speaker}: {message['content']}")
     lines.append("")
     lines.append(f"Question: {question}")
     return "\n".join(lines)
@@ -94,14 +103,24 @@ class PokeRAG:
         ids = rrf([vector_ids, graph_ids])[:k]
         return Retrieved(fetch_chunks(self.collection, ids), facts)
 
-    def answer(self, question, mode="hybrid", k=5):
-        retrieved = self.retrieve(question, mode, k)
+    def search_text(self, question, history):
+        if not history:
+            return question
+        if graph_search(question, self.index, self.store):
+            return question
+        earlier = [m["content"] for m in history if m["role"] == "user"]
+        if not earlier:
+            return question
+        return earlier[-1] + " " + question
+
+    def answer(self, question, mode="hybrid", k=5, history=None):
+        retrieved = self.retrieve(self.search_text(question, history), mode, k)
         if mode == "naive":
             prompt = f"Answer briefly: {question}"
         elif not retrieved.chunks and not retrieved.facts:
             return Answer(REFUSAL, mode, [], [])
         else:
-            prompt = build_prompt(question, retrieved)
+            prompt = build_prompt(question, retrieved, history)
         text = self.llm.generate(prompt)
         return Answer(text, mode, retrieved.chunks, retrieved.facts)
 
