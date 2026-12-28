@@ -17,7 +17,7 @@ from PIL import Image
 import json
 from neo4j import GraphDatabase, AsyncGraphDatabase
 from prometheus_fastapi_instrumentator import Instrumentator
-from src.backend.pokegraph.factory import make_rag
+from src.backend.pokegraph.factory import make_memory, make_rag
 from src.backend.pokegraph.router import router as pokegraph_router
 
 load_dotenv()
@@ -36,6 +36,7 @@ async def lifespan(app: FastAPI):
         "bolt://neo4j:7687", auth=("neo4j", "password123"))
     app.state.neo4j_driver = neo4j_driver
     app.state.pokegraph = make_rag()
+    app.state.pokegraph_memory = make_memory()
 
     yield
 

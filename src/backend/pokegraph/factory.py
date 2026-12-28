@@ -6,6 +6,7 @@ from .embed import HashEmbedder
 from .llm import EchoLLM
 from .neo4j_store import Neo4jStore
 from .pipeline import build_rag
+from .memory import ChatMemory
 
 
 def make_rag():
@@ -16,3 +17,6 @@ def make_rag():
     )
     client = chromadb.PersistentClient(path="./chroma_db")
     return build_rag(HashEmbedder(), client, EchoLLM(), store)
+
+def make_memory():
+    return ChatMemory(os.getenv("MONGO_URI", "mongodb://mongo:27017"))
