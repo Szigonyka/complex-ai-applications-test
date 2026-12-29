@@ -11,3 +11,9 @@ clean:
 
 run-app:
 	streamlit run src/client/app.py
+
+pokedata:
+	python scripts/pokedata.py
+
+test:
+	python -m pytest -q
