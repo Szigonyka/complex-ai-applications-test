@@ -141,3 +141,102 @@ graph LR
 Mivel az alkalmazás élő felhőszolgáltatásokra (Google Gemini API) támaszkodik, előfordulhatnak terhelési tüskék a szervereiken. 
 * Ha a felületen `503 UNAVAILABLE` (Leterheltség) hibát kapsz: a Google szerverei ideiglenesen túlterheltek. Várj pár másodpercet és próbáld újra elküldeni az üzenetet.
 * Ha a feltöltött képnél a Streamlit figyelmeztetést dob, ellenőrizd, hogy a kiterjesztés szabványos `jpg`, `jpeg` vagy `png` formátumú-e, és mérete nem haladja meg a 20MB-ot.
+
+
+---
+
+# PokéGraphRAG (LFCKW8 beadandó)
+
+Pokédex-asszisztens az első 386 pokémonhoz. A kérdésekre szövegből (ChromaDB)
+és tudásgráfból (Neo4j) keres választ, és megjelöli, melyik állítás melyik
+forrásból származik. Ha a forrásokban nincs válasz, ezt jelzi.
+
+![Chat felület](docs/chat.png)
+
+## Miért ez a téma?
+
+A Pokémon gyerekkorom óta érdekel, és jól illik a feladathoz is. Sok benne a
+kapcsolat (típusok, fejlődések, képességek, támadások), ezért jól ábrázolható
+gráfként, és könnyen ellenőrizhető, hogy a rendszer helyes választ adott-e.
+
+A szöveg és a gráf együtt átláthatóvá teszi a feladatot, és könnyebben
+ellenőrizhetővé a megoldást: minden válasznál látszik, melyik szövegrészből és
+melyik kapcsolatból született.
+
+## Hogyan működik?
+
+```mermaid
+graph LR
+    Q[Kérdés] --> T[Fordítás angolra] --> V[(ChromaDB)]
+    Q --> E[Entitások felismerése] --> G[(Neo4j)]
+    V --> R[RRF összefésülés]
+    G --> R
+    G --> P
+    R --> P[Prompt forrásokkal]
+    M[(MongoDB előzmények)] --> P
+    P --> L[Grok vagy Gemini] --> A[Válasz hivatkozásokkal]
+```
+
+| Mód | Mit használ? |
+|---|---|
+| `naive` | csak a nyelvi modellt, források nélkül |
+| `vector` | csak a szöveges keresést |
+| `graph` | csak a tudásgráfot |
+| `hybrid` | mindkettőt (alapértelmezett) |
+
+- **Embedding:** helyi, többnyelvű modell (`fastembed`), nem kell hozzá API-kulcs.
+- **Nyelvi modell:** Grok, ha van `XAI_API_KEY`, különben Gemini.
+- **Memória:** a beszélgetések a MongoDB-be kerülnek, így a visszautaló kérdések is
+  működnek (például: „És mivé fejlődik?").
+- **Monitorozás:** a Grafanában látszik a keresés és a válaszadás ideje, valamint a
+  megválaszolt és az elutasított kérdések száma.
+
+![Grafana műszerfal](docs/grafana.png)
+
+## Indítás
+
+A DevContainerben, a projekt gyökerében:
+
+```bash
+cp .env.example .env    # ide kerül a GEMINI_API_KEY
+make install
+make pokedata           # letölti a Pokémon-adatokat
+make test
+make run-api
+```
+
+Ha a szerver elindult, egy másik terminálban:
+
+```bash
+make run-app
+```
+
+Az első indítás pár percig tart, mert ekkor készülnek el a vektorok.
+
+- Felület: http://localhost:8501, **PokéGraphRAG** fül
+- API: http://localhost:8000/docs
+- Műszerfal: http://localhost:3000/d/pokegraph (admin / admin)
+
+## Tapasztalatok
+
+- **Docker és API-kulcsok:** korábban még sosem használtam Dockert, ezért az egyik
+  legnehezebb rész a több szolgáltatásból álló környezet összerakása volt.
+- **Magyar kérdés, angol adat:** a kis embedding-modell a magyar kérdéshez nem mindig
+  találta meg az angol szöveget, ezért a rendszer a szöveges keresés előtt angolra
+  fordítja a kérdést. Ennek ára van: a keresés pár század másodperc helyett néhány
+  másodpercig tart, ez a műszerfalon is látszik.
+- **Kiszoruló tények:** a gráfkeresés eleinte nem válaszolt arra, hogy mi erős a víz
+  típus ellen, mert a sok „víz típusú" tény kiszorította a típustáblát. A kapcsolatok
+  sorrendjének javítása oldotta meg, és teszt is készült hozzá.
+
+## MI használata
+
+A projekt Claude segítségével készült: a tervezésben, a kód megírásában, a
+hibakeresésben és a dokumentációban is használtam. A kódot lépésenként építettem be,
+futtattam és teszteltem.
+
+## Források
+
+- Adatok: [PokéAPI](https://github.com/PokeAPI/pokeapi) (rögzített verzió)
+- A Pokémon a Nintendo, a Creatures és a GAME FREAK védjegye. Ez egy oktatási célú,
+  nem hivatalos projekt.
