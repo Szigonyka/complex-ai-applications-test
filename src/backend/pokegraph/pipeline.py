@@ -88,12 +88,23 @@ def build_prompt(question, retrieved, history=None):
 
 
 class PokeRAG:
-    def __init__(self, embedder, collection, store, index, llm=None):
+    def __init__(self, embedder, collection, store, index, llm=None, translate=False):
         self.embedder = embedder
         self.collection = collection
         self.store = store
         self.index = index
         self.llm = llm
+        self.translate = translate
+
+    def to_english(self, question):
+        if not self.translate:
+            return question
+        prompt = (
+            "Translate this question to English for a search engine. "
+            "Keep Pokémon names unchanged. If it is already in English, "
+            "repeat it. Reply with the translation only.\n\n" + question
+        )
+        return self.llm.generate(prompt).strip()
 
     def retrieve(self, question, mode="hybrid", k=5):
         if mode == "naive":
@@ -104,7 +115,7 @@ class PokeRAG:
         facts = []
         if mode in ("vector", "hybrid"):
             vector_ids = vector_search(
-                question, self.embedder, self.collection, k=k * 2
+                self.to_english(question), self.embedder, self.collection, k=k * 2
             )
         if mode in ("graph", "hybrid"):
             facts = graph_search(question, self.index, self.store)
@@ -144,7 +155,7 @@ class PokeRAG:
         return Answer(text, mode, retrieved.chunks, retrieved.facts)
 
 
-def build_rag(embedder, client, llm=None, store=None, name="pokedex"):
+def build_rag(embedder, client, llm=None, store=None, name="pokedex", translate=False):
     pokemon = load_pokemon()
     facts = dex_facts(pokemon, load_type_chart())
     if store is None:
@@ -153,4 +164,4 @@ def build_rag(embedder, client, llm=None, store=None, name="pokedex"):
     index = EntityIndex({e for f in facts for e in (f.subject, f.object)})
     collection = get_collection(client, name)
     ingest_chunks(collection, embedder, chunk_pokedex(pokemon))
-    return PokeRAG(embedder, collection, store, index, llm)
+    return PokeRAG(embedder, collection, store, index, llm, translate)

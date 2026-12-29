@@ -28,7 +28,9 @@ def make_rag():
     )
     client = chromadb.PersistentClient(path="./chroma_db")
     embedder, name = make_embedder()
-    return build_rag(embedder, client, make_llm(), store, name=name)
+    llm = make_llm()
+    translate = not isinstance(llm, EchoLLM)
+    return build_rag(embedder, client, llm, store, name=name, translate=translate)
     
 
 

@@ -2,6 +2,7 @@ import chromadb
 import pytest
 
 from src.backend.pokegraph.chunking import chunk_pokedex, slugify, window_chunks
+from src.backend.pokegraph.pipeline import PokeRAG
 from src.backend.pokegraph.data import load_pokemon, load_type_chart
 from src.backend.pokegraph.embed import HashEmbedder
 from src.backend.pokegraph.entities import EntityIndex
@@ -147,3 +148,16 @@ def test_type_question_returns_type_chart(store, index):
     texts = [fact.text() for fact in facts]
     assert "Grass -SUPER_EFFECTIVE_AGAINST-> Water" in texts
     assert "Electric -SUPER_EFFECTIVE_AGAINST-> Water" in texts
+
+class FakeTranslator:
+    def generate(self, prompt):
+        return "Which Pokémon has a flame on its tail?"
+
+
+def test_question_is_translated_for_vector_search(rag):
+    translating = PokeRAG(
+        rag.embedder, rag.collection, rag.store, rag.index, FakeTranslator(), True
+    )
+    english = rag.retrieve("Which Pokémon has a flame on its tail?", "vector")
+    hungarian = translating.retrieve("Melyik pokémonnak ég láng a farkán?", "vector")
+    assert hungarian.chunks == english.chunks
