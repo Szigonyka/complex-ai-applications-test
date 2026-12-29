@@ -5,3 +5,4 @@ devcontainer-lock.json
 settings.json
 chroma_db/*
 data/pokeapi/*
+.DS_Store
