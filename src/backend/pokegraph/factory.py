@@ -3,7 +3,7 @@ import os
 import chromadb
 
 from .embed import GeminiEmbedder
-from .llm import EchoLLM, GrokLLM
+from .llm import EchoLLM, GeminiLLM, GrokLLM
 from .memory import ChatMemory
 from .neo4j_store import Neo4jStore
 from .pipeline import build_rag
@@ -13,6 +13,8 @@ from .embed import GeminiEmbedder, LocalEmbedder
 def make_llm():
     if os.getenv("XAI_API_KEY"):
         return GrokLLM()
+    if os.getenv("GEMINI_API_KEY"):
+        return GeminiLLM()
     return EchoLLM()
 
 def make_embedder():
