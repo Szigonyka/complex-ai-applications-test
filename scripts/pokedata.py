@@ -1,7 +1,8 @@
 import urllib.request
 from pathlib import Path
 
-BASE_URL = "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv"
+POKEAPI_COMMIT = "89aa167e486774d10d1502ee60bce41dc35f04b2"
+BASE_URL = f"https://raw.githubusercontent.com/PokeAPI/pokeapi/{POKEAPI_COMMIT}/data/v2/csv"
 
 TARGET_DIR = Path("data/pokeapi")
 
