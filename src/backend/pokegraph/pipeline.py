@@ -64,9 +64,11 @@ def build_prompt(question, retrieved, history=None):
         "arrow. You may combine sources and reverse a relation: for example",
         '"B -EVOLVES_FROM-> A" means that A evolves into B.',
         "If only a part of the question can be answered, answer that part and",
-        "say what is missing.",
+        "say in your own words what is missing. If nothing is missing, do not",
+        "mention it.",
         "If the sources contain nothing useful for the question, reply",
         f'exactly: "{REFUSAL}"',
+        "Never add that sentence to an answer.",
         "",
     ]
     for number, (chunk_id, text) in enumerate(retrieved.chunks, start=1):
@@ -148,10 +150,14 @@ class PokeRAG:
             prompt = build_prompt(question, retrieved, history)
 
         with STAGE_SECONDS.labels(stage="generate", mode=mode).time():
-            text = self.llm.generate(prompt)
+            text = self.llm.generate(prompt).strip()
 
-        result = "refused" if text.strip() == REFUSAL else "answered"
+        if text != REFUSAL:
+            text = text.replace(REFUSAL, "").strip()
+        result = "refused" if text == REFUSAL else "answered"
         ANSWERS.labels(mode=mode, result=result).inc()
+        if text == REFUSAL:
+            return Answer(REFUSAL, mode, [], [])
         return Answer(text, mode, retrieved.chunks, retrieved.facts)
 
 
